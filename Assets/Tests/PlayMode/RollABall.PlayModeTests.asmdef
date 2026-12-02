@@ -1,0 +1,6 @@
+{
+  "name": "RollABall.PlayModeTests",
+  "references": ["Unity.InputSystem", "Unity.TextMeshPro", "Unity.AI.Navigation"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}
