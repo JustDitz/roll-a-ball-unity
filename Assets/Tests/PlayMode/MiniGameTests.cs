@@ -22,14 +22,24 @@ public sealed class MiniGameTests
     [UnityTest]
     public IEnumerator KeyboardMovesBallAndCameraKeepsOffset()
     {
-        var player = GameObject.Find("Player");
-        var camera = Camera.main.transform;
-        var start = player.transform.position;
-        var offset = camera.position - start;
+        var settings = InputSystem.settings;
+        var background = settings.backgroundBehavior;
+        var editorFocus = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
         var keyboard = InputSystem.AddDevice<Keyboard>();
+        var mouse = InputSystem.AddDevice<Mouse>();
         try
         {
-            player.GetComponent<PlayerInput>().SwitchCurrentControlScheme("Keyboard&Mouse", keyboard, Mouse.current ?? InputSystem.AddDevice<Mouse>());
+            // Batch mode may start with no OS input devices. Register the test devices
+            // before PlayerInput enables, so it can create its InputUser on scene load.
+            yield return SceneManager.LoadSceneAsync("MiniGame");
+            yield return null;
+            var player = GameObject.Find("Player");
+            var camera = Camera.main.transform;
+            var start = player.transform.position;
+            var offset = camera.position - start;
+            player.GetComponent<PlayerInput>().SwitchCurrentControlScheme("Keyboard&Mouse", keyboard, mouse);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
             yield return new WaitForSeconds(.48f);
             Assert.That(player.transform.position.x, Is.GreaterThan(start.x + .35f));
@@ -37,7 +47,13 @@ public sealed class MiniGameTests
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
         }
-        finally { InputSystem.RemoveDevice(keyboard); }
+        finally
+        {
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.RemoveDevice(mouse);
+            settings.backgroundBehavior = background;
+            settings.editorInputBehaviorInPlayMode = editorFocus;
+        }
     }
 
     [UnityTest]
