@@ -175,4 +175,7 @@ LightingData.asset     binary
 "/Assets/TextMesh Pro/Sprites/EmojiOne.png" -filter binary
 "/Assets/TextMesh Pro/Fonts/LiberationSans.ttf" -filter binary
 /docs/roll-a-ball.png -filter binary
+/docs/Screenshot_1.png -filter binary
+/docs/Screenshot_2.png -filter binary
+/docs/showcase/*.webp -filter binary
 /Assets/Scenes/MiniGame-NavMesh.asset binary !eol

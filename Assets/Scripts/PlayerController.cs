@@ -17,6 +17,7 @@ public sealed class PlayerController : MonoBehaviour
     private int count;
     private int total;
     private bool finished;
+    public bool RoundActive => !finished;
 
     private void Awake() => body = GetComponent<Rigidbody>();
 

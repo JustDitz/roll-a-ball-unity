@@ -84,6 +84,7 @@ public sealed class MiniGameTests
         Assert.That(stopped, Is.Not.EqualTo("Time: 00:00.0"));
         yield return new WaitForSeconds(.4f);
         Assert.That(Text("TimeText").text, Is.EqualTo(stopped));
+        yield return RestartFromResults();
     }
 
     [UnityTest]
@@ -102,6 +103,41 @@ public sealed class MiniGameTests
         yield return new WaitForSeconds(.4f);
         Assert.That(Text("TimeText").text, Is.EqualTo(stopped));
         LogAssert.NoUnexpectedReceived();
+        yield return RestartFromResults();
+    }
+
+    private static IEnumerator RestartFromResults()
+    {
+        Assert.That(Text("Help").text, Is.EqualTo("WASD / ARROWS"));
+        var hint = Text("Restart Hint");
+        Assert.That(hint.gameObject.activeInHierarchy, Is.True);
+        Assert.That(hint.text, Is.EqualTo("Press R to restart"));
+        var settings = InputSystem.settings;
+        var background = settings.backgroundBehavior;
+        var editorFocus = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        try
+        {
+            keyboard.MakeCurrent();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.R));
+            float deadline = Time.realtimeSinceStartup + 5f;
+            while (hint != null && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(hint == null, Is.True, "Pressing R must reload the scene");
+            yield return null;
+            Assert.That(Text("CountText").text, Is.EqualTo("Count: 0 / 12"));
+            Assert.That(Text("Restart Hint").gameObject.activeInHierarchy, Is.False);
+            Assert.That(GameObject.Find("Player"), Is.Not.Null);
+            Assert.That(GameObject.Find("Enemy"), Is.Not.Null);
+            Assert.That(GameObject.Find("PickUp Parent").transform.Cast<Transform>().Count(t => t.gameObject.activeSelf), Is.EqualTo(12));
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(keyboard);
+            settings.backgroundBehavior = background;
+            settings.editorInputBehaviorInPlayMode = editorFocus;
+        }
     }
 
     [UnityTest]
@@ -121,6 +157,67 @@ public sealed class MiniGameTests
         body.AddForce(Vector3.right * 2f, ForceMode.VelocityChange);
         yield return new WaitForSeconds(.25f);
         Assert.That(box.position.x, Is.GreaterThan(start.x + .08f));
+    }
+
+    [UnityTest]
+    public IEnumerator FourRoundedCornersBounceAnIncomingBall()
+    {
+        var corners = GameObject.Find("Bumpers");
+        Assert.That(corners, Is.Not.Null, "The four curved bumpers are missing");
+        Assert.That(corners.transform.childCount, Is.EqualTo(4));
+        var north = GameObject.Find("North Wall").GetComponent<BoxCollider>().bounds;
+        var east = GameObject.Find("East Wall").GetComponent<BoxCollider>().bounds;
+        Assert.That(north.size.x, Is.EqualTo(12.7f).Within(.03f), "Straight side must reach both corner tangents");
+        Assert.That(east.size.z, Is.EqualTo(12.7f).Within(.03f), "Straight side must reach both corner tangents");
+        Assert.That(north.max.x, Is.EqualTo(corners.transform.Find("Bumper NE").position.x).Within(.03f));
+        Assert.That(east.max.z, Is.EqualTo(corners.transform.Find("Bumper NE").position.z).Within(.03f));
+        var body = GameObject.Find("Player").GetComponent<Rigidbody>();
+        var inward = new Vector3(-1f, 0f, -1f).normalized;
+        foreach (Transform corner in corners.transform)
+        {
+            Assert.That(corner.GetComponent<MeshCollider>().sharedMesh.vertexCount, Is.GreaterThan(32));
+        }
+        body.position = new Vector3(8.4f, .5f, 8.4f);
+        body.linearVelocity = -inward * 7f;
+        yield return new WaitForSeconds(.28f);
+        Assert.That(Vector3.Dot(body.linearVelocity, inward), Is.GreaterThan(3f));
+        Assert.That(body.position.y, Is.LessThan(1f));
+    }
+
+    [UnityTest]
+    public IEnumerator PlayerCanTravelThroughEitherPortalWithoutBouncingBack()
+    {
+        var a = GameObject.Find("Portal A");
+        var b = GameObject.Find("Portal B");
+        Assert.That(a, Is.Not.Null, "Portal A is missing");
+        Assert.That(b, Is.Not.Null, "Portal B is missing");
+        var body = GameObject.Find("Player").GetComponent<Rigidbody>();
+        body.position = a.transform.position + Vector3.up * .5f;
+        yield return new WaitForSeconds(.15f);
+        Assert.That(Vector3.Distance(body.position, b.transform.Find("Exit").position), Is.LessThan(.9f));
+        yield return new WaitForSeconds(.65f);
+        Assert.That(Vector3.Distance(body.position, b.transform.position), Is.LessThan(4f));
+        body.position = b.transform.position + Vector3.up * .5f;
+        body.linearVelocity = Vector3.zero;
+        yield return new WaitForSeconds(.15f);
+        Assert.That(Vector3.Distance(body.position, a.transform.Find("Exit").position), Is.LessThan(.9f));
+    }
+
+    [UnityTest]
+    public IEnumerator EnemyCanWarpAndKeepChasingOnTheNavMesh()
+    {
+        var a = GameObject.Find("Portal A");
+        var b = GameObject.Find("Portal B");
+        Assert.That(a, Is.Not.Null);
+        Assert.That(b, Is.Not.Null);
+        var agent = GameObject.Find("Enemy").GetComponent<NavMeshAgent>();
+        Assert.That(agent.Warp(a.transform.position), Is.True);
+        yield return new WaitForSeconds(.22f);
+        var started = agent.transform.position;
+        Assert.That(Vector3.Distance(started, b.transform.Find("Exit").position), Is.LessThan(1.1f));
+        Assert.That(agent.isOnNavMesh, Is.True);
+        yield return new WaitForSeconds(.45f);
+        Assert.That(Vector3.Distance(agent.transform.position, started), Is.GreaterThan(.25f));
     }
 
     private static IEnumerator Collect(Transform pickup)
